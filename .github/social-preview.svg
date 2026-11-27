@@ -1,54 +1,149 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#121216"/>
-      <stop offset="1" stop-color="#0a0a0c"/>
+    <radialGradient id="glow" cx="0.42" cy="0.42" r="0.75">
+      <stop offset="0" stop-color="#5a0508"/>
+      <stop offset="0.45" stop-color="#240204"/>
+      <stop offset="1" stop-color="#070203"/>
+    </radialGradient>
+    <linearGradient id="hot" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ff1a1a"/>
+      <stop offset="1" stop-color="#ff7a1a"/>
     </linearGradient>
-    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#ff3b3b"/>
-      <stop offset="1" stop-color="#ff9a2e"/>
+    <linearGradient id="bar" x1="0" y1="0" x2="1" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#b00000"/>
+      <stop offset="1" stop-color="#ff3a1a"/>
     </linearGradient>
-    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
-      <path d="M32 0H0V32" fill="none" stroke="#ffffff" stroke-opacity="0.035" stroke-width="1"/>
+    <pattern id="scan" width="4" height="4" patternUnits="userSpaceOnUse">
+      <rect width="4" height="2" fill="#000" fill-opacity="0.28"/>
     </pattern>
+    <pattern id="dither" width="4" height="4" patternUnits="userSpaceOnUse">
+      <rect x="0" y="0" width="1" height="1" fill="#fff" fill-opacity="0.05"/>
+      <rect x="2" y="2" width="1" height="1" fill="#fff" fill-opacity="0.05"/>
+    </pattern>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.09 0"/>
+    </filter>
+    <filter id="splat" x="-20%" y="-20%" width="140%" height="140%">
+      <feTurbulence type="turbulence" baseFrequency="0.035" numOctaves="3" seed="3" result="t"/>
+      <feDisplacementMap in="SourceGraphic" in2="t" scale="38" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <filter id="bloom" x="-10%" y="-30%" width="120%" height="160%">
+      <feGaussianBlur stdDeviation="10" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <clipPath id="sliceA"><rect x="0" y="0" width="1280" height="196"/></clipPath>
+    <clipPath id="sliceB"><rect x="0" y="196" width="1280" height="14"/></clipPath>
+    <clipPath id="sliceC"><rect x="0" y="210" width="1280" height="200"/></clipPath>
   </defs>
-  <rect width="1280" height="640" fill="url(#bg)"/>
-  <rect width="1280" height="640" fill="url(#grid)"/>
 
-  <!-- left: wordmark + tagline -->
-  <rect x="88" y="150" width="10" height="132" fill="url(#accent)"/>
-  <text x="122" y="250" font-family="Noto Sans Mono" font-weight="900" font-size="104" fill="#f4f4f5" letter-spacing="-3">ultraunix</text>
-  <text x="124" y="330" font-family="Noto Sans" font-weight="700" font-size="35" fill="#f4f4f5">Run ULTRAKILL natively on Linux</text>
-  <text x="124" y="380" font-family="Noto Sans" font-size="25" fill="#a1a1aa">No Wine. No Proton. Unity's own Linux player,</text>
-  <text x="124" y="416" font-family="Noto Sans" font-size="25" fill="#a1a1aa">with Steam and Discord still working.</text>
+  <!-- backdrop -->
+  <rect width="1280" height="640" fill="url(#glow)"/>
 
-  <!-- swap motif: .exe -> .so -->
-  <g font-family="Noto Sans Mono" font-weight="700" font-size="26">
-    <rect x="124" y="470" width="128" height="52" rx="10" fill="none" stroke="#52525b" stroke-width="2"/>
-    <text x="188" y="505" text-anchor="middle" fill="#71717a">.dll</text>
-    <path d="M272 496h70" stroke="#ff6a33" stroke-width="5" stroke-linecap="round"/>
-    <path d="M332 484l14 12-14 12" fill="none" stroke="#ff9a2e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-    <rect x="366" y="470" width="128" height="52" rx="10" fill="#1f1f24" stroke="url(#accent)" stroke-width="2"/>
-    <text x="430" y="505" text-anchor="middle" fill="#f4f4f5">.so</text>
+  <!-- blood splatter -->
+  <g filter="url(#splat)" fill="#7a0006" opacity="0.85">
+    <circle cx="1180" cy="70" r="120"/>
+    <circle cx="1060" cy="40" r="46"/>
+    <circle cx="1250" cy="210" r="40"/>
+    <circle cx="40" cy="610" r="110"/>
+    <circle cx="190" cy="636" r="44"/>
+    <circle cx="560" cy="18" r="22"/>
+    <circle cx="610" cy="54" r="10"/>
+    <circle cx="980" cy="600" r="16"/>
+  </g>
+  <g fill="#7a0006" opacity="0.85">
+    <rect x="1118" y="150" width="7" height="96" rx="3.5"/>
+    <circle cx="1121.5" cy="248" r="7"/>
+    <rect x="1196" y="170" width="5" height="60" rx="2.5"/>
+    <circle cx="1198.5" cy="232" r="5"/>
+    <rect x="1052" y="78" width="4" height="40" rx="2"/>
+    <circle cx="1054" cy="120" r="4.5"/>
   </g>
 
-  <!-- right: terminal card -->
-  <g transform="translate(792 168)">
-    <rect width="408" height="304" rx="16" fill="#18181c" stroke="#2e2e35" stroke-width="2"/>
-    <rect width="408" height="44" rx="16" fill="#202026"/>
-    <rect y="28" width="408" height="16" fill="#202026"/>
-    <circle cx="26" cy="22" r="7" fill="#ff5f57"/>
-    <circle cx="50" cy="22" r="7" fill="#febc2e"/>
-    <circle cx="74" cy="22" r="7" fill="#28c840"/>
-    <g font-family="Noto Sans Mono" font-size="21">
-      <text x="26" y="94" fill="#ff9a2e">$ <tspan fill="#f4f4f5">./install.sh</tspan></text>
-      <text x="26" y="134" fill="#22c55e"> ok <tspan fill="#a1a1aa">Linux player ready</tspan></text>
-      <text x="26" y="168" fill="#22c55e"> ok <tspan fill="#a1a1aa">Steamworks ready</tspan></text>
-      <text x="26" y="202" fill="#22c55e"> ok <tspan fill="#a1a1aa">Discord SDK ready</tspan></text>
-      <text x="26" y="246" fill="#ff9a2e">$ <tspan fill="#f4f4f5">ultraunix</tspan></text>
-      <rect x="166" y="228" width="12" height="24" fill="#f4f4f5"/>
+  <!-- claw slashes -->
+  <g stroke="url(#hot)" stroke-linecap="round" opacity="0.9">
+    <path d="M610 92 L960 300" stroke-width="7"/>
+    <path d="M650 74 L1010 290" stroke-width="11"/>
+    <path d="M700 64 L1040 268" stroke-width="5"/>
+  </g>
+
+  <!-- faint crosshair -->
+  <g stroke="#ff3a1a" stroke-opacity="0.35" stroke-width="2" fill="none">
+    <circle cx="1060" cy="300" r="92"/>
+    <circle cx="1060" cy="300" r="4" fill="#ff3a1a" fill-opacity="0.6"/>
+    <path d="M1060 186v52M1060 362v52M946 300h52M1122 300h52"/>
+  </g>
+
+  <!-- wordmark with chromatic split + glitch slice -->
+  <g font-family="Noto Sans Mono" font-weight="900" font-size="168" letter-spacing="-6">
+    <g transform="translate(70 0) skewX(-12)">
+      <text x="64" y="268" fill="#00e5ff" opacity="0.55">ultraunix</text>
+      <text x="76" y="272" fill="#ff1a1a" opacity="0.8">ultraunix</text>
+      <g filter="url(#bloom)">
+        <text x="70" y="270" fill="#fff4ee" clip-path="url(#sliceA)">ultraunix</text>
+        <text x="94" y="270" fill="#ff3a1a" clip-path="url(#sliceB)">ultraunix</text>
+        <text x="70" y="270" fill="#fff4ee" clip-path="url(#sliceC)">ultraunix</text>
+      </g>
     </g>
   </g>
 
-  <text x="1192" y="588" text-anchor="end" font-family="Noto Sans Mono" font-size="20" fill="#52525b">github.com/jakeayy/ultraunix</text>
+  <!-- tagline plate -->
+  <g transform="translate(118 310) skewX(-14)">
+    <rect width="726" height="62" fill="url(#hot)"/>
+    <text x="22" y="44" font-family="Adwaita Sans" font-weight="900" font-style="italic" font-size="33" fill="#0b0203" letter-spacing="1">ULTRAKILL // NATIVE ON LINUX</text>
+  </g>
+  <text x="122" y="412" font-family="Adwaita Sans" font-weight="800" font-style="italic" font-size="24" fill="#e8d6d2" letter-spacing="2">NO WINE. NO PROTON. NO MERCY.</text>
+
+  <!-- HUD: health-style bars -->
+  <g font-family="Adwaita Sans" font-weight="900" font-style="italic" letter-spacing="2">
+    <g transform="translate(96 470)">
+      <text x="0" y="22" font-size="20" fill="#8a6d69">WINE</text>
+      <g transform="translate(120 4) skewX(-14)">
+        <rect width="300" height="20" fill="none" stroke="#5a2a28" stroke-width="2"/>
+      </g>
+      <text x="446" y="22" font-size="20" fill="#8a6d69">0%</text>
+    </g>
+    <g transform="translate(96 506)">
+      <text x="0" y="22" font-size="20" fill="#8a6d69">PROTON</text>
+      <g transform="translate(120 4) skewX(-14)">
+        <rect width="300" height="20" fill="none" stroke="#5a2a28" stroke-width="2"/>
+      </g>
+      <text x="446" y="22" font-size="20" fill="#8a6d69">0%</text>
+    </g>
+    <g transform="translate(96 542)">
+      <text x="0" y="26" font-size="24" fill="#fff4ee">NATIVE</text>
+      <g transform="translate(120 4) skewX(-14)">
+        <rect width="300" height="26" fill="url(#bar)"/>
+        <g fill="#000" fill-opacity="0.35">
+          <rect x="58" width="4" height="26"/><rect x="118" width="4" height="26"/>
+          <rect x="178" width="4" height="26"/><rect x="238" width="4" height="26"/>
+        </g>
+        <rect width="300" height="26" fill="none" stroke="#ffb199" stroke-width="2"/>
+      </g>
+      <text x="446" y="27" font-size="24" fill="#ff3a1a">100%</text>
+    </g>
+  </g>
+
+  <!-- HUD: rank + combo feed -->
+  <g transform="translate(856 420)" font-family="Adwaita Sans" font-weight="900" font-style="italic">
+    <g transform="skewX(-14)">
+      <rect x="0" y="0" width="336" height="168" fill="#0b0203" fill-opacity="0.72" stroke="#ff3a1a" stroke-width="2"/>
+      <rect x="0" y="0" width="336" height="6" fill="url(#hot)"/>
+    </g>
+    <text x="22" y="112" font-size="118" fill="#ff3a1a" filter="url(#bloom)">S</text>
+    <text x="118" y="46" font-size="17" fill="#fff4ee" letter-spacing="1">+ STEAM ONLINE</text>
+    <text x="112" y="76" font-size="17" fill="#fff4ee" letter-spacing="1">+ DISCORD LINKED</text>
+    <text x="106" y="106" font-size="17" fill="#fff4ee" letter-spacing="1">+ CLOUD SAVES</text>
+    <text x="100" y="136" font-size="17" fill="#ffb199" letter-spacing="1">+ ZERO TRANSLATION</text>
+  </g>
+
+  <!-- prompt -->
+  <text x="96" y="616" font-family="Noto Sans Mono" font-weight="700" font-size="20" fill="#ff7a1a">$ <tspan fill="#e8d6d2">./install.sh</tspan></text>
+  <text x="1184" y="616" text-anchor="end" font-family="Noto Sans Mono" font-weight="700" font-size="18" fill="#8a6d69">github.com/jakeayy/ultraunix</text>
+
+  <!-- CRT finish -->
+  <rect width="1280" height="640" fill="url(#dither)"/>
+  <rect width="1280" height="640" filter="url(#grain)"/>
+  <rect width="1280" height="640" fill="url(#scan)"/>
+  <rect width="1280" height="640" fill="none" stroke="#000" stroke-opacity="0.6" stroke-width="40"/>
 </svg>
