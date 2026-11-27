@@ -102,9 +102,22 @@ ULTRAKILL folder) and `ULTRAUNIX_HOME` (where ultraunix keeps its data).
 ## Status
 
 Tested on Fedora 45 (KDE Plasma, Wayland, AMD Radeon/Mesa) with ULTRAKILL
-built on Unity 2022.3.29f1. Confirmed: the menus and gameplay render
-correctly and run smoothly, Steam initializes natively, and the Steam,
-Discord and occlusion-culling native plugins all load.
+built on Unity 2022.3.29f1, using native Steam and OpenGL.
+
+| | |
+| --- | --- |
+| Rendering and gameplay | ✅ works, runs smoothly |
+| Launching from Steam through the compatibility tool | ✅ works |
+| Steam overlay, achievements, stats and leaderboards | ✅ works |
+| Steam Cloud (saves shared with Proton) | ✅ works |
+| Discord Rich Presence | ✅ works |
+| Cutscene videos (VP8 WebM) | expected to work, not yet tested |
+| Chess (Stockfish) and Cybergrind pattern editor | expected to work, not yet tested |
+| Vulkan (`ULTRAUNIX_GFX=vulkan`) | not yet tested |
+| Flatpak Steam | not yet tested |
+
+Reports from other distros and GPUs are welcome. Please open an issue and
+attach `Player.log` and `last-run.log`.
 
 ## Legal
 

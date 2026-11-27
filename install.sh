@@ -94,7 +94,10 @@ verb=\$1; [ \$# -gt 0 ] && shift
 case "\$verb" in
     run|waitforexitandrun)
         export ULTRAUNIX_HOME='$home'
-        exec '$home/app/ultraunix' steam "\$@" > '$home/last-run.log' 2>&1 ;;
+        log='$home/last-run.log'
+        if [ -f "\$log" ]; then tail -n 2000 "\$log" > "\$log.tmp" 2>/dev/null && mv "\$log.tmp" "\$log"; fi
+        printf '\n===== %s  verb=%s  pid=%s ppid=%s =====\n' "\$(date '+%F %T')" "\$verb" "\$\$" "\$PPID" >> "\$log"
+        exec '$home/app/ultraunix' steam "\$@" >> "\$log" 2>&1 ;;
     getcompatpath|getnativepath)
         printf '%s\n' "\$@" ;;
 esac

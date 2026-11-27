@@ -20,6 +20,12 @@ LAYOUT=$UU_HOME/game
 # shellcheck source=lib/pins.sh
 . "$UU_APP/lib/pins.sh"
 
+# Steam preloads its 32- and 64-bit overlay into everything it starts. Keep
+# it away from our helper commands (it only causes "wrong ELF class" noise)
+# and hand the 64-bit part back to the game itself in run_game.
+UU_PRELOAD=${LD_PRELOAD:-}
+unset LD_PRELOAD
+
 # ----------------------------------------------------------------------------
 # helpers
 
@@ -104,7 +110,7 @@ find_game() {
             dir=$lib/steamapps/common/${dir:-ULTRAKILL}
             [ -f "$dir/ULTRAKILL_Data/globalgamemanagers" ] && { echo "$dir"; return 0; }
         done
-    done < <(steam_roots) | head -n1
+    done < <(steam_roots) | head -n1 || true
 }
 
 resolve_game() { # [hint]
@@ -344,9 +350,12 @@ sync_layout() {
         ln -sfn "$STOCKFISH" "$SA/ChessEngine/stockfish-linux-x86-64.exe"
     fi
     if [ -d "$GSA/cgef" ]; then
-        link_dir_contents "$GSA/cgef" "$SA/cgef" cgef.exe
+        # The Windows build launches cgef/cgef.exe; the native Flutter build
+        # of the editor ships alongside it. Expose it under both names.
+        link_dir_contents "$GSA/cgef" "$SA/cgef" cgef.exe cgef
         if [ -x "$GSA/cgef/flutter_cyber_grind_editor" ]; then
             ln -sfn "$GSA/cgef/flutter_cyber_grind_editor" "$SA/cgef/cgef.exe"
+            ln -sfn "$GSA/cgef/flutter_cyber_grind_editor" "$SA/cgef/cgef"
         fi
     fi
     return 0
@@ -380,13 +389,20 @@ run_game() { # args...
         "") ;;
         *) warn "ignoring unknown ULTRAUNIX_GFX=$ULTRAUNIX_GFX (use vulkan or glcore)" ;;
     esac
+    # Only 64-bit libraries from Steam's LD_PRELOAD (the overlay) can load.
+    local p preload=
+    for p in ${UU_PRELOAD//:/ }; do
+        if [ -f "$p" ] && [ "$(od -An -tx1 -j4 -N1 "$p" 2>/dev/null | tr -d ' ')" = 02 ]; then
+            preload=${preload:+$preload:}$p
+        fi
+    done
     cd "$LAYOUT"
-    say "starting ULTRAKILL natively"
+    say "starting ULTRAKILL natively (launcher pid $$${preload:+, Steam overlay enabled})"
     # Run as a child (not exec) so new top-level files can be adopted after
     # exit; forward stop signals so Steam's "Stop" or a killed launcher
     # never leaves an orphaned game behind.
     local rc=0 pid
-    "$LAYOUT/ULTRAKILL.x86_64" "${extra[@]}" "$@" &
+    LD_PRELOAD=$preload "$LAYOUT/ULTRAKILL.x86_64" "${extra[@]}" "$@" &
     pid=$!
     trap 'kill -TERM "$pid" 2>/dev/null' TERM INT HUP
     while kill -0 "$pid" 2>/dev/null; do
