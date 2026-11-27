@@ -8,7 +8,7 @@
 # directory, so Steam Cloud and switching back to Proton keep working.
 set -euo pipefail
 
-UU_VERSION=1.0.0
+UU_VERSION=1.1.0
 UU_APP=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
 UU_HOME=${ULTRAUNIX_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/ultraunix}
 RUNTIME=$UU_HOME/runtime
@@ -229,14 +229,8 @@ setup() {
     fi
     ok "Stockfish ready"
 
-    # --- Addressables catalog ---------------------------------------------------
-    local cat=$GD/StreamingAssets/aa/catalog.json catout
-    catout=$GEN/catalog-$(sha256 "$cat" | cut -c1-16).json
-    [ -f "$catout" ] || python "$UU_APP/lib/fixcatalog.py" "$cat" "$catout" >/dev/null
-    ok "Addressables catalog converted"
-
-    # Remove generated files from older game versions.
-    find "$GEN" -maxdepth 1 -type f ! -name "$(basename "$fpout")" ! -name "$(basename "$catout")" -delete
+    # Remove generated files from older game or ultraunix versions.
+    find "$GEN" -maxdepth 1 -type f ! -name "$(basename "$fpout")" -delete
 
     cat > "$STATE/runtime.env" <<EOF
 UNITY_DIR='$udir'
@@ -245,7 +239,6 @@ STEAM_DIR='$sdir'
 DISCORD_DIR='${dver:+$RUNTIME/discord-$dver}'
 STOCKFISH='$sfdir/stockfish'
 FACEPUNCH='$fpout'
-CATALOG='$catout'
 EOF
     fingerprint > "$STATE/fingerprint"
     ok "setup complete"
@@ -259,7 +252,7 @@ ensure_setup() {
     fi
     # shellcheck disable=SC1091
     . "$STATE/runtime.env"
-    [ -x "$UNITY_DIR/LinuxPlayer" ] && [ -f "$FACEPUNCH" ] && [ -f "$CATALOG" ] || { setup; . "$STATE/runtime.env"; }
+    [ -x "$UNITY_DIR/LinuxPlayer" ] && [ -f "$FACEPUNCH" ] || { setup; . "$STATE/runtime.env"; }
 }
 
 # ----------------------------------------------------------------------------
@@ -341,9 +334,12 @@ sync_layout() {
     # StreamingAssets
     local SA=$L/StreamingAssets GSA=$GD/StreamingAssets
     mkdir -p "$SA"
-    link_dir_contents "$GSA" "$SA" aa ChessEngine cgef
-    link_dir_contents "$GSA/aa" "$SA/aa" catalog.json
-    ln -sfn "$CATALOG" "$SA/aa/catalog.json"
+    # The Addressables catalog is used unchanged: Unity accepts its "\"
+    # separators on Linux, and mods that ship their own catalogs (e.g.
+    # PluginConfigurator) reference the game's bundles by the very same
+    # strings, which lets Addressables share one copy of each bundle.
+    [ -L "$SA/aa" ] || rm -rf "$SA/aa"   # real dir left by ultraunix 1.0
+    link_dir_contents "$GSA" "$SA" ChessEngine cgef
     if [ -d "$GSA/ChessEngine" ]; then
         link_dir_contents "$GSA/ChessEngine" "$SA/ChessEngine"
         find "$SA/ChessEngine" -maxdepth 1 -type l -iname '*.exe' -delete

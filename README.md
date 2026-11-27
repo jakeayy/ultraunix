@@ -168,7 +168,6 @@ platform-specific parts are replaced:
 | `discord_game_sdk.dll` | `discord_game_sdk.so`, same SDK version (2.5.6) | Discord's SDK download |
 | `MaskedOcclusionCullingNative.dll` | Linux build of Intel's Masked Occlusion Culling with the same C API | `native/` (built from source, shipped prebuilt) |
 | Stockfish (chess engine) | Official Stockfish 16 Linux build | Stockfish GitHub releases |
-| Addressables `catalog.json` | Same catalog with `\` path separators turned into `/` | generated locally |
 | Cybergrind editor | The native Linux build the game already ships | the game itself |
 | BepInEx loader `winhttp.dll` (only with mods) | BepInEx's Linux Doorstop loader (`libdoorstop.so`), matched to your BepInEx version | BepInEx GitHub releases |
 

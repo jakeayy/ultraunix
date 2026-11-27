@@ -1,0 +1,200 @@
+[Message:   BepInEx] BepInEx 5.4.23.5 - ULTRAKILL (11/27/2026 23:18:35)
+[Info   :   BepInEx] Running under Unity vUnknown (post-2017)
+[Info   :   BepInEx] CLR runtime version: 4.0.30319.42000
+[Info   :   BepInEx] Supports SRE: True
+[Info   :   BepInEx] System platform: Bits64, Linux
+[Message:   BepInEx] Preloader started
+[Info   :   BepInEx] Loaded 1 patcher method from [BepInEx.Preloader 5.4.23.5]
+[Info   :   BepInEx] 1 patcher plugin loaded
+[Info   :   BepInEx] Patching [UnityEngine.CoreModule] with [BepInEx.Chainloader]
+[Message:   BepInEx] Preloader finished
+[Info   :   BepInEx] Detected Unity version: v2022.3.29f1
+[Message:   BepInEx] Chainloader ready
+[Message:   BepInEx] Chainloader started
+[Info   :   BepInEx] 8 plugins to load
+[Info   :   BepInEx] Loading [V1 Yapper 2.0.0]
+[Info   : V1 Yapper] theres no limit to the v1 larp
+[Info   :   BepInEx] Loading [PluginConfigurator 1.10.3]
+[Info   :PluginConfigurator] Working path: /home/jake/.config/r2modmanPlus-local/ULTRAKILL/profiles/Default/BepInEx/plugins/EternalsTeam-PluginConfigurator/PluginConfigurator/PluginConfigurator.dll, Working dir: /home/jake/.config/r2modmanPlus-local/ULTRAKILL/profiles/Default/BepInEx/plugins/EternalsTeam-PluginConfigurator/PluginConfigurator
+[Info   :PluginConfigurator] Dirty config detected. Saving configuration for Plugin Configurator : com.eternalUnion.pluginConfigurator
+[Info   :PluginConfigurator] Saving to /home/jake/.config/r2modmanPlus-local/ULTRAKILL/profiles/Default/BepInEx/config/PluginConfigurator/com.eternalUnion.pluginConfigurator.config
+[Info   :PluginConfigurator] Plugin com.eternalUnion.pluginConfigurator is loaded!
+[Info   :   BepInEx] Loading [LGBTQ Hitscan 1.0.0]
+[Info   :LGBTQ Hitscan] Asset bundle loaded.
+[Info   :LGBTQ Hitscan] Loaded 8 of 8 flag textures.
+[Info   :LGBTQ Hitscan] LGBTQ Hitscan 1.0.0 loaded.
+[Info   :   BepInEx] Loading [Mindflayer Chest Jiggle 1.0.1]
+[Info   :Mindflayer Chest Jiggle] Patch OK: Mindflayer.Start
+[Info   :Mindflayer Chest Jiggle] Patch OK: EnemyIdentifier.DeliverDamage
+[Info   :Mindflayer Chest Jiggle] Patch OK: Mindflayer.Teleport
+[Info   :Mindflayer Chest Jiggle] Patch OK: Mindflayer.TeleportTo
+[Info   :Mindflayer Chest Jiggle] Patch OK: GameStateManager.PlayerInputLocked (panel)
+[Info   :Mindflayer Chest Jiggle] Mindflayer Chest Jiggle 1.0.1 loaded. F10 opens the panel.
+[Info   :   BepInEx] Loading [ULTRAKILL Instant Doors 1.0.2]
+[Info   :ULTRAKILL Instant Doors] Patched Door.Open
+[Info   :ULTRAKILL Instant Doors] Patched BigDoor.Open
+[Info   :ULTRAKILL Instant Doors] Patched FinalDoor.Open
+[Info   :ULTRAKILL Instant Doors] Instant Doors loaded. Installed 3 door patch(es). Leaderboard protection is provided by NoLeaderboard.
+[Info   :   BepInEx] Loading [Configgy 1.0.7]
+[Info   :  Configgy] Plugin Configgy is loaded!
+[Info   :   BepInEx] Loading [No Leaderboard 1.0.0]
+[Info   :No Leaderboard] Plugin NoLeaderboard is loaded!
+[Info   :   BepInEx] Loading [UltraNEKO 1.0.1]
+[Error  : Unity Log] Desired shader compiler platform 15 is not available in shader blob
+[Error  : Unity Log] Desired shader compiler platform 15 is not available in shader blob
+[Info   : UltraNEKO] Nya! :3
+[Message:   BepInEx] Chainloader startup complete
+[Info   : Unity Log] ROOT NODE
+	TimeUpdate
+		WaitForLastPresentationAndUpdateTime
+	Initialization
+		ProfilerStartFrame
+		UpdateCameraMotionVectors
+		DirectorSampleTime
+		AsyncUploadTimeSlicedUpdate
+		SynchronizeInputs
+		SynchronizeState
+		XREarlyUpdate
+	EarlyUpdate
+		PollPlayerConnection
+		GpuTimestamp
+		AnalyticsCoreStatsUpdate
+		UnityWebRequestUpdate
+		ExecuteMainThreadJobs
+		ProcessMouseInWindow
+		ClearIntermediateRenderers
+		ClearLines
+		PresentBeforeUpdate
+		ResetFrameStatsAfterPresent
+		UpdateAsyncInstantiate
+		UpdateAsyncReadbackManager
+		UpdateStreamingManager
+		UpdateTextureStreamingManager
+		UpdatePreloading
+		UpdateContentLoading
+		RendererNotifyInvisible
+		PlayerCleanupCachedData
+		UpdateMainGameViewRect
+		UpdateCanvasRectTransform
+		XRUpdate
+		UpdateInputManager
+		ProcessRemoteInput
+		ScriptRunDelayedStartupFrame
+		UpdateKinect
+		DeliverIosPlatformEvents
+		ARCoreUpdate
+		DispatchEventQueueEvents
+		Physics2DEarlyUpdate
+		PhysicsResetInterpolatedTransformPosition
+		SpriteAtlasManagerUpdate
+		PerformanceAnalyticsUpdate
+	FixedUpdate
+		ClearLines
+		NewInputFixedUpdate
+		DirectorFixedSampleTime
+		AudioFixedUpdate
+		ScriptRunBehaviourFixedUpdate
+		DirectorFixedUpdate
+		LegacyFixedAnimationUpdate
+		XRFixedUpdate
+		PhysicsFixedUpdate
+		Physics2DFixedUpdate
+		PhysicsClothFixedUpdate
+		DirectorFixedUpdatePostPhysics
+		ScriptRunDelayedFixedFrameRate
+	PreUpdate
+		PhysicsUpdate
+		Physics2DUpdate
+		PhysicsClothUpdate
+		CheckTexFieldInput
+		IMGUISendQueuedEvents
+		NewInputUpdate
+		SendMouseEvents
+		AIUpdate
+		WindUpdate
+		UpdateVideo
+	Update
+		ScriptRunBehaviourUpdate
+		ScriptRunDelayedDynamicFrameRate
+		ScriptRunDelayedTasks
+		DirectorUpdate
+	PreLateUpdate
+		AIUpdatePostScript
+		DirectorUpdateAnimationBegin
+		LegacyAnimationUpdate
+		DirectorUpdateAnimationEnd
+		DirectorDeferredEvaluate
+		UIElementsUpdatePanels
+		EndGraphicsJobsAfterScriptUpdate
+		ConstraintManagerUpdate
+		ParticleSystemBeginUpdateAll
+		Physics2DLateUpdate
+		PhysicsLateUpdate
+		ScriptRunBehaviourLateUpdate
+	PostLateUpdate
+		PlayerSendFrameStarted
+		DirectorLateUpdate
+		ScriptRunDelayedDynamicFrameRate
+		PhysicsSkinnedClothBeginUpdate
+		UpdateRectTransform
+		PlayerUpdateCanvases
+		UpdateAudio
+		VFXUpdate
+		ParticleSystemEndUpdateAll
+		EndGraphicsJobsAfterScriptLateUpdate
+		UpdateCustomRenderTextures
+		XRPostLateUpdate
+		UpdateAllRenderers
+		UpdateLightProbeProxyVolumes
+		EnlightenRuntimeUpdate
+		UpdateAllSkinnedMeshes
+		ProcessWebSendMessages
+		SortingGroupsUpdate
+		UpdateVideoTextures
+		UpdateVideo
+		DirectorRenderImage
+		PlayerEmitCanvasGeometry
+		PlayerRenderUIEBatchModeOffscreen
+		PhysicsSkinnedClothFinishUpdate
+		FinishFrameRendering
+		BatchModeUpdate
+		PlayerSendFrameComplete
+		UpdateCaptureScreenshot
+		PresentAfterDraw
+		ClearImmediateRenderers
+		PlayerSendFramePostPresent
+		UpdateResolution
+		InputEndFrame
+		TriggerEndOfFrameCallbacks
+		GUIClearEvents
+		ShaderHandleErrors
+		ResetInputAxis
+		ThreadedLoadingDebug
+		ProfilerSynchronizeStats
+		MemoryFrameMaintenance
+		ExecuteGameCenterCallbacks
+		XRPreEndFrame
+		ProfilerEndFrame
+		GraphicsWarmupPreloadedShaders
+		ObjectDispatcherPostLateUpdate
+
+[Info   : Unity Log] /home/jake/.local/share/ultraunix/game/ULTRAKILL_Data/StreamingAssets/aa
+[Info   : Unity Log] Disabling all non-error console messages!
+[Error  : Unity Log] The AssetBundle 'fonts.bundle' can't be loaded because another AssetBundle with the same files is already loaded.
+[Error  : Unity Log] RemoteProviderException : Invalid path in AssetBundleProvider: '/home/jake/.local/share/ultraunix/game/ULTRAKILL_Data/StreamingAssets/aa/StandaloneWindows64/assets_assets_assets/fonts.bundle'.
+
+[Error  : Unity Log] The AssetBundle 'shader_unitybuiltinshaders.bundle' can't be loaded because another AssetBundle with the same files is already loaded.
+[Error  : Unity Log] RemoteProviderException : Invalid path in AssetBundleProvider: '/home/jake/.local/share/ultraunix/game/ULTRAKILL_Data/StreamingAssets/aa/StandaloneWindows64/shader_unitybuiltinshaders.bundle'.
+
+[Error  : Unity Log] The AssetBundle 'shaders.bundle' can't be loaded because another AssetBundle with the same files is already loaded.
+[Error  : Unity Log] RemoteProviderException : Invalid path in AssetBundleProvider: '/home/jake/.local/share/ultraunix/game/ULTRAKILL_Data/StreamingAssets/aa/StandaloneWindows64/assets_assets_assets/shaders.bundle'.
+
+[Error  : Unity Log] The AssetBundle 'textures.bundle' can't be loaded because another AssetBundle with the same files is already loaded.
+[Error  : Unity Log] RemoteProviderException : Invalid path in AssetBundleProvider: '/home/jake/.local/share/ultraunix/game/ULTRAKILL_Data/StreamingAssets/aa/StandaloneWindows64/assets_assets_assets/textures.bundle'.
+
+[Error  : Unity Log] OperationException : GroupOperation failed because one of its dependencies failed
+RemoteProviderException : Invalid path in AssetBundleProvider: '/home/jake/.local/share/ultraunix/game/ULTRAKILL_Data/StreamingAssets/aa/StandaloneWindows64/assets_assets_assets/fonts.bundle'.
+
+[Error  : Unity Log] OperationException : GroupOperation failed because one of its dependencies failed
+RemoteProviderException : Invalid path in AssetBundleProvider: '/home/jake/.local/share/ultraunix/game/ULTRAKILL_Data/StreamingAssets/aa/StandaloneWindows64/assets_assets_assets/fonts.bundle'.
+
