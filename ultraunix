@@ -376,11 +376,144 @@ adopt_new_files() {
 }
 
 # ----------------------------------------------------------------------------
+# mods (BepInEx)
+#
+# BepInEx's managed part is cross-platform; only its native loader
+# ("Doorstop") is Windows-specific (winhttp.dll). On Linux the same job is
+# done by libdoorstop.so via LD_PRELOAD, configured through environment
+# variables. Two sources are understood:
+#   1. doorstop options passed as game arguments by mod managers such as
+#      r2modman / Thunderstore Mod Manager (--doorstop-enabled true
+#      --doorstop-target-assembly <profile>/BepInEx/core/BepInEx.Preloader.dll)
+#   2. a BepInEx install in the game folder (doorstop_config.ini / BepInEx/)
+
+GAME_ARGS=()
+DS_ARG_ENABLED=
+DS_ARG_TARGET=
+MOD_ENV=()
+MOD_PRELOAD=
+
+ds_bool() {
+    case "${1,,}" in
+        true|1|yes|on) echo 1 ;;
+        false|0|no|off) echo 0 ;;
+        *) echo "" ;;
+    esac
+}
+
+# Separate doorstop options from the arguments meant for the game.
+parse_doorstop_args() {
+    GAME_ARGS=(); DS_ARG_ENABLED=; DS_ARG_TARGET=
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --doorstop-enable|--doorstop-enabled|--doorstop_enabled)
+                DS_ARG_ENABLED=$(ds_bool "${2:-}"); shift; [ $# -gt 0 ] && shift ;;
+            --doorstop-target|--doorstop-target-assembly|--doorstop_target_assembly)
+                DS_ARG_TARGET=${2:-}; shift; [ $# -gt 0 ] && shift ;;
+            --doorstop-*|--doorstop_*)
+                warn "ignoring $1 (not needed on Linux)"; shift; [ $# -gt 0 ] && shift ;;
+            *)
+                GAME_ARGS+=("$1"); shift ;;
+        esac
+    done
+    return 0
+}
+
+# Windows-style paths from mod managers running for Proton: Z:\home\... -> /home/...
+linux_path() {
+    local p=$1
+    case "$p" in
+        [Zz]:[\\/]*) p=${p:2} ;;
+        [A-Za-z]:[\\/]*) return 1 ;;
+    esac
+    printf '%s\n' "${p//\\//}"
+}
+
+ini_get() { # file key... -> first non-empty value
+    local f=$1 k v; shift
+    for k in "$@"; do
+        v=$(sed -n "s/^[[:space:]]*$k[[:space:]]*=[[:space:]]*//p" "$f" | head -n1 | tr -d '\r')
+        v=${v%"${v##*[![:space:]]}"}
+        if [ -n "$v" ]; then printf '%s\n' "$v"; return 0; fi
+    done
+    return 0
+}
+
+# BepInEx 5.4.22+ (and 6) use Doorstop 4; older 5.x use Doorstop 3.
+doorstop_major() { # bepinex version
+    local a b c
+    IFS=. read -r a b c _ <<< "$1."
+    if [ -z "$a" ] || [ -z "$b" ]; then echo 4; return; fi
+    if [ "$a" -gt 5 ] || { [ "$a" -eq 5 ] && { [ "$b" -gt 4 ] || { [ "$b" -eq 4 ] && [ "${c:-0}" -ge 22 ]; }; }; }; then
+        echo 4
+    else
+        echo 3
+    fi
+}
+
+setup_mods() {
+    MOD_ENV=(); MOD_PRELOAD=
+    case "${ULTRAUNIX_MODS:-1}" in
+        0|no|false|off) say "mods disabled (ULTRAUNIX_MODS=$ULTRAUNIX_MODS)"; return 0 ;;
+    esac
+    local enabled=$DS_ARG_ENABLED target=$DS_ARG_TARGET src="mod manager"
+    if [ -z "$target" ] && [ "$enabled" != 0 ]; then
+        local ini=$GAME/doorstop_config.ini
+        if [ -f "$ini" ]; then
+            [ -n "$enabled" ] || enabled=$(ds_bool "$(ini_get "$ini" enabled)")
+            target=$(ini_get "$ini" target_assembly targetAssembly)
+            src="doorstop_config.ini in the game folder"
+            if [ -n "$(ini_get "$ini" dll_search_path_override dllSearchPathOverride)" ]; then
+                warn "ignoring dll_search_path_override from doorstop_config.ini (Windows libraries would break the Linux runtime)"
+            fi
+        elif [ -f "$GAME/BepInEx/core/BepInEx.Preloader.dll" ]; then
+            target=BepInEx/core/BepInEx.Preloader.dll
+            src="BepInEx folder in the game folder"
+        fi
+    fi
+    if [ "$enabled" = 0 ]; then say "mods disabled by $src"; return 0; fi
+    [ -n "$target" ] || return 0
+
+    local path
+    if ! path=$(linux_path "$target"); then
+        warn "mod loader is on a Windows drive ($target); starting without mods"; return 0
+    fi
+    case "$path" in /*) ;; *) path=$LAYOUT/$path ;; esac
+    if [ ! -f "$path" ]; then
+        warn "mod loader not found at $path; starting without mods"; return 0
+    fi
+
+    local ver dsv spec url sha member
+    ver=$(python "$UU_APP/lib/peversion.py" "$path" 2>/dev/null || true)
+    dsv=$(doorstop_major "$ver")
+    if [ "$dsv" = 4 ]; then spec=$DOORSTOP4; else spec=$DOORSTOP3; fi
+    read -r url sha member <<< "$spec"
+    MOD_PRELOAD=$RUNTIME/doorstop$dsv/${member##*/}
+    if [ ! -f "$MOD_PRELOAD" ]; then
+        download "$url" "$CACHE/doorstop$dsv.zip" "$sha"
+        python "$UU_APP/lib/zipget.py" "$CACHE/doorstop$dsv.zip" "$RUNTIME/doorstop$dsv" "$member" >/dev/null
+        rm -f "$CACHE/doorstop$dsv.zip"
+    fi
+    if [ "$dsv" = 4 ]; then
+        MOD_ENV=(DOORSTOP_ENABLED=1 "DOORSTOP_TARGET_ASSEMBLY=$path" DOORSTOP_IGNORE_DISABLED_ENV=0
+                 DOORSTOP_BOOT_CONFIG_OVERRIDE= DOORSTOP_MONO_DLL_SEARCH_PATH_OVERRIDE=
+                 DOORSTOP_MONO_DEBUG_ENABLED=0)
+    else
+        MOD_ENV=(DOORSTOP_ENABLE=TRUE "DOORSTOP_INVOKE_DLL_PATH=$path" DOORSTOP_CORLIB_OVERRIDE_PATH=)
+    fi
+    ok "mods: BepInEx ${ver:-(unknown version)} from $src (Doorstop $dsv)"
+    say "mod loader: $path"
+}
+
+# ----------------------------------------------------------------------------
 # running
 
 run_game() { # args...
     ensure_setup
     sync_layout
+    parse_doorstop_args "$@"
+    set -- ${GAME_ARGS[@]+"${GAME_ARGS[@]}"}
+    setup_mods
     export SteamAppId=${SteamAppId:-$APPID} SteamGameId=${SteamGameId:-$APPID}
     local extra=()
     case "${ULTRAUNIX_GFX:-}" in
@@ -401,8 +534,12 @@ run_game() { # args...
     # Run as a child (not exec) so new top-level files can be adopted after
     # exit; forward stop signals so Steam's "Stop" or a killed launcher
     # never leaves an orphaned game behind.
+    [ -n "$MOD_PRELOAD" ] && preload=$MOD_PRELOAD${preload:+:$preload}
     local rc=0 pid
-    LD_PRELOAD=$preload "$LAYOUT/ULTRAKILL.x86_64" "${extra[@]}" "$@" &
+    (
+        [ ${#MOD_ENV[@]} -gt 0 ] && export "${MOD_ENV[@]}"
+        LD_PRELOAD=$preload exec "$LAYOUT/ULTRAKILL.x86_64" ${extra[@]+"${extra[@]}"} "$@"
+    ) &
     pid=$!
     trap 'kill -TERM "$pid" 2>/dev/null' TERM INT HUP
     while kill -0 "$pid" 2>/dev/null; do
@@ -445,6 +582,13 @@ status() {
     else
         echo "state:     not set up yet (run: ultraunix setup)"
     fi
+    if [ -f "$GAME/doorstop_config.ini" ] || [ -f "$GAME/BepInEx/core/BepInEx.Preloader.dll" ]; then
+        local pre=$GAME/BepInEx/core/BepInEx.Preloader.dll v=
+        [ -f "$pre" ] && v=$(python "$UU_APP/lib/peversion.py" "$pre" 2>/dev/null || true)
+        echo "mods:      BepInEx ${v:+$v }installed in the game folder (loads on launch)"
+    else
+        echo "mods:      none in the game folder (mod manager profiles are detected at launch)"
+    fi
 }
 
 usage() {
@@ -462,6 +606,7 @@ commands:
 
 environment:
   ULTRAUNIX_GFX=vulkan|glcore   force a graphics API (default: Unity's choice)
+  ULTRAUNIX_MODS=0              start without BepInEx mods even if installed
   ULTRAUNIX_GAME_DIR=<dir>      use this ULTRAKILL install instead of searching
   ULTRAUNIX_HOME=<dir>          where ultraunix keeps its data
                                 (default: ~/.local/share/ultraunix)

@@ -34,3 +34,10 @@ declare -A DISCORD_SDK=(
 # Stockfish (the in-game chess engine). The game ships Stockfish 16.
 STOCKFISH_URL=https://github.com/official-stockfish/Stockfish/releases/download/sf_16/stockfish-ubuntu-x86-64.tar
 STOCKFISH_SHA256=efca1c60ec11fd9628425f3ee40644ad1618535ddf881c16385a86f7fc9e0983
+
+# BepInEx's native loader ("Doorstop") for Linux, used only when mods are
+# present. The managed parts of BepInEx (BepInEx/core) are cross-platform,
+# so a Windows BepInEx install or mod-manager profile works as-is; only this
+# small library differs. "<url> <sha256> <member in zip>"
+DOORSTOP4="https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.5/BepInEx_linux_x64_5.4.23.5.zip e538560be65739f562519ab518a75f9c65b3f57f87457403ae7cde683c12dab7 libdoorstop.so"
+DOORSTOP3="https://github.com/BepInEx/BepInEx/releases/download/v5.4.21/BepInEx_unix_5.4.21.0.zip 8e5cec2cda757e5ebffc59d8833379776510c364111b8f5ec0f7c3ba6a6953cf doorstop_libs/libdoorstop_x64.so"
