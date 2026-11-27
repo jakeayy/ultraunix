@@ -1,0 +1,469 @@
+#!/usr/bin/env bash
+# ultraunix: run ULTRAKILL with Unity's native Linux player instead of Proton.
+#
+# The Steam install is never modified. ultraunix builds a separate game
+# directory made of symlinks back into it, plus Linux replacements for the
+# few platform-specific parts (player, Mono runtime, class libraries and
+# native plugins). Saves, preferences and Cybergrind data stay in the Steam
+# directory, so Steam Cloud and switching back to Proton keep working.
+set -euo pipefail
+
+UU_VERSION=1.0.0
+UU_APP=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+UU_HOME=${ULTRAUNIX_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/ultraunix}
+RUNTIME=$UU_HOME/runtime
+CACHE=$UU_HOME/cache
+GEN=$UU_HOME/generated
+STATE=$UU_HOME/state
+LAYOUT=$UU_HOME/game
+
+# shellcheck source=lib/pins.sh
+. "$UU_APP/lib/pins.sh"
+
+# ----------------------------------------------------------------------------
+# helpers
+
+if [ -t 2 ]; then C_B=$'\e[1m'; C_R=$'\e[31m'; C_Y=$'\e[33m'; C_G=$'\e[32m'; C_0=$'\e[0m'
+else C_B=; C_R=; C_Y=; C_G=; C_0=; fi
+say()  { printf '%s==>%s %s\n' "$C_B" "$C_0" "$*" >&2; }
+ok()   { printf '%s ok%s %s\n' "$C_G" "$C_0" "$*" >&2; }
+warn() { printf '%swarning:%s %s\n' "$C_Y" "$C_0" "$*" >&2; }
+die()  { printf '%serror:%s %s\n' "$C_R" "$C_0" "$*" >&2; notify "$*"; exit 1; }
+
+# When started from Steam there is no terminal, so surface fatal errors.
+notify() {
+    [ -t 2 ] && return 0
+    command -v notify-send >/dev/null 2>&1 && notify-send -a ultraunix "ultraunix" "$1" 2>/dev/null || true
+}
+
+need() { command -v "$1" >/dev/null 2>&1 || die "'$1' is required but not installed"; }
+
+PY=
+python() {
+    if [ -z "$PY" ]; then
+        PY=$(command -v python3 || true)
+        [ -n "$PY" ] || die "python3 is required for setup (only the standard library is used)"
+    fi
+    "$PY" -I "$@"
+}
+
+sha256() { sha256sum "$1" | cut -d' ' -f1; }
+
+# git blob id of a file, without needing git
+gitblob() { { printf 'blob %d\0' "$(stat -c %s "$1")"; cat "$1"; } | sha1sum | cut -d' ' -f1; }
+
+download() { # url dest [sha256]
+    local url=$1 dest=$2 want=${3:-} tmp
+    if [ -f "$dest" ] && { [ -z "$want" ] || [ "$(sha256 "$dest")" = "$want" ]; }; then
+        return 0
+    fi
+    mkdir -p "$(dirname "$dest")"
+    tmp=$dest.part
+    say "downloading $(basename "$dest")"
+    if command -v curl >/dev/null 2>&1; then
+        local pb=-s; [ -t 2 ] && pb=--progress-bar
+        curl -fL --retry 3 "$pb" -o "$tmp" "$url" || die "download failed: $url"
+    elif command -v wget >/dev/null 2>&1; then
+        wget -q --show-progress -O "$tmp" "$url" || die "download failed: $url"
+    else
+        die "curl or wget is required"
+    fi
+    if [ -n "$want" ]; then
+        local got; got=$(sha256 "$tmp")
+        [ "$got" = "$want" ] || { rm -f "$tmp"; die "checksum mismatch for $url (got $got)"; }
+    else
+        warn "no pinned checksum for $(basename "$dest"); using it unverified"
+    fi
+    mv "$tmp" "$dest"
+}
+
+# ----------------------------------------------------------------------------
+# locating the game
+
+steam_roots() {
+    local r
+    for r in "$HOME/.local/share/Steam" "$HOME/.steam/steam" "$HOME/.steam/root" \
+             "$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam" \
+             "$HOME/snap/steam/common/.local/share/Steam"; do
+        [ -d "$r/steamapps" ] && readlink -f "$r"
+    done | awk '!seen[$0]++'
+}
+
+find_game() {
+    local root lib dir
+    while read -r root; do
+        {
+            echo "$root"
+            [ -f "$root/steamapps/libraryfolders.vdf" ] &&
+                sed -n 's/^[[:space:]]*"path"[[:space:]]*"\(.*\)"[[:space:]]*$/\1/p' \
+                    "$root/steamapps/libraryfolders.vdf" | sed 's/\\\\/\\/g'
+        } | while read -r lib; do
+            local acf=$lib/steamapps/appmanifest_$APPID.acf
+            [ -f "$acf" ] || continue
+            dir=$(sed -n 's/^[[:space:]]*"installdir"[[:space:]]*"\(.*\)"[[:space:]]*$/\1/p' "$acf" | head -n1)
+            dir=$lib/steamapps/common/${dir:-ULTRAKILL}
+            [ -f "$dir/ULTRAKILL_Data/globalgamemanagers" ] && { echo "$dir"; return 0; }
+        done
+    done < <(steam_roots) | head -n1
+}
+
+resolve_game() { # [hint]
+    local hint=${1:-}
+    if [ -n "$hint" ] && [ -f "$hint/ULTRAKILL_Data/globalgamemanagers" ]; then GAME=$(readlink -f "$hint")
+    elif [ -n "${ULTRAUNIX_GAME_DIR:-}" ]; then GAME=$ULTRAUNIX_GAME_DIR
+    elif [ -f "$STATE/gamedir" ] && [ -f "$(cat "$STATE/gamedir")/ULTRAKILL_Data/globalgamemanagers" ]; then GAME=$(cat "$STATE/gamedir")
+    else GAME=$(find_game)
+    fi
+    [ -n "${GAME:-}" ] && [ -f "$GAME/ULTRAKILL_Data/globalgamemanagers" ] ||
+        die "ULTRAKILL install not found. Install it in Steam first, or set ULTRAUNIX_GAME_DIR=/path/to/ULTRAKILL"
+    [ -f "$GAME/UnityPlayer.dll" ] || die "$GAME does not look like the Windows build of ULTRAKILL (no UnityPlayer.dll)"
+    mkdir -p "$STATE"
+    printf '%s\n' "$GAME" > "$STATE/gamedir"
+    GD=$GAME/ULTRAKILL_Data
+}
+
+# Cheap fingerprint of every game file the generated runtime depends on.
+fingerprint() {
+    local f
+    for f in UnityPlayer.dll ULTRAKILL_Data/Plugins/x86_64/steam_api64.dll \
+             ULTRAKILL_Data/Plugins/x86_64/discord_game_sdk.dll \
+             ULTRAKILL_Data/Managed/Facepunch.Steamworks.Win64.dll \
+             ULTRAKILL_Data/StreamingAssets/aa/catalog.json; do
+        stat -c '%n %s %Y' "$GAME/$f" 2>/dev/null || echo "$f missing"
+    done
+    echo "ultraunix $UU_VERSION"
+}
+
+# ----------------------------------------------------------------------------
+# setup: fetch and prepare every Linux component for the installed game
+
+setup() {
+    need sha256sum; need sha1sum; need tar
+    say "game: $GAME"
+    mkdir -p "$RUNTIME" "$CACHE" "$GEN" "$STATE"
+
+    # --- Unity player ---------------------------------------------------------
+    local tag uver ucs
+    tag=$(grep -a -o -m1 -E '20[0-9]{2}\.[0-9]+\.[0-9]+[abfp][0-9]+_[0-9a-f]{12}' "$GAME/UnityPlayer.dll" | head -n1 || true)
+    [ -n "$tag" ] || die "could not read the Unity version from UnityPlayer.dll"
+    uver=${tag%_*}; ucs=${tag#*_}
+    ok "Unity $uver ($ucs), Mono scripting backend"
+    [ -d "$GD/Managed" ] || die "this build uses IL2CPP, which ultraunix cannot run natively"
+
+    local udir=$RUNTIME/unity-$uver
+    if [ ! -x "$udir/LinuxPlayer" ]; then
+        local pkg=$CACHE/UnitySetup-Linux-Mono-Support-for-Editor-$uver.pkg
+        download "https://download.unity3d.com/download_unity/$ucs/MacEditorTargetInstaller/UnitySetup-Linux-Mono-Support-for-Editor-$uver.pkg" \
+                 "$pkg" "${UNITY_PKG_SHA256[$uver]:-}"
+        say "extracting Unity Linux player"
+        rm -rf "$udir.tmp"
+        python "$UU_APP/lib/unitypkg.py" "$pkg" "$udir.tmp" "Variations/linux64_player_nondevelopment_mono/" >/dev/null
+        local v=$udir.tmp/Variations/linux64_player_nondevelopment_mono
+        [ -x "$v/LinuxPlayer" ] || die "unexpected Unity package layout"
+        rm -f "$v"/*.debug
+        rm -rf "$v/Data/Managed"   # UnityEngine.*.dll come from the game itself
+        rm -rf "$udir"; mv "$v" "$udir"; rm -rf "$udir.tmp"
+        rm -f "$pkg"
+    fi
+    ok "Linux player ready"
+
+    # --- Mono class libraries (Unix) ------------------------------------------
+    local cver=${uver%[abfp]*}
+    local cdir=$RUNTIME/corlibs-$cver
+    if [ ! -f "$cdir/mscorlib.dll" ]; then
+        local zip=$CACHE/corlibs-$cver.zip
+        download "https://unity.bepinex.dev/corlibs/$cver.zip" "$zip" "${CORLIBS_SHA256[$cver]:-}"
+        rm -rf "$cdir"; python "$UU_APP/lib/zipget.py" "$zip" "$cdir" >/dev/null
+        rm -f "$zip"
+    fi
+    ok "Mono class libraries ready"
+
+    # --- Steamworks -----------------------------------------------------------
+    local blob entry fpc ssha
+    blob=$(gitblob "$GD/Plugins/x86_64/steam_api64.dll")
+    entry=${STEAM_REDIST[$blob]:-}
+    [ -n "$entry" ] || die "unknown steam_api64.dll (blob $blob). ultraunix needs an update for this game version."
+    read -r fpc ssha <<< "$entry"
+    local sdir=$RUNTIME/steam-${fpc:0:12}
+    download "https://raw.githubusercontent.com/Facepunch/Facepunch.Steamworks/$fpc/UnityPlugin/redistributable_bin/linux64/libsteam_api.so" \
+             "$sdir/libsteam_api.so" "$ssha"
+    local fpsrc=$GD/Managed/Facepunch.Steamworks.Win64.dll fpout
+    fpout=$GEN/Facepunch.Steamworks.Win64-$(sha256 "$fpsrc" | cut -c1-16).dll
+    [ -f "$fpout" ] || python "$UU_APP/lib/fprepack.py" "$fpsrc" "$fpout" >/dev/null
+    ok "Steamworks ready (Facepunch ${fpc:0:7}, callbacks repacked for Linux)"
+
+    # --- Discord --------------------------------------------------------------
+    local dsha dver dzip
+    dsha=$(sha256 "$GD/Plugins/x86_64/discord_game_sdk.dll")
+    entry=${DISCORD_SDK[$dsha]:-}
+    if [ -n "$entry" ]; then
+        read -r dver dzip <<< "$entry"
+        local ddir=$RUNTIME/discord-$dver
+        if [ ! -f "$ddir/discord_game_sdk.so" ]; then
+            download "https://dl-game-sdk.discordapp.net/$dver/discord_game_sdk.zip" "$CACHE/discord-$dver.zip" "$dzip"
+            python "$UU_APP/lib/zipget.py" "$CACHE/discord-$dver.zip" "$ddir" lib/x86_64/discord_game_sdk.so >/dev/null
+            rm -f "$CACHE/discord-$dver.zip"
+        fi
+        ok "Discord Game SDK $dver ready"
+    else
+        dver=
+        warn "unknown discord_game_sdk.dll; Discord Rich Presence will be disabled"
+    fi
+
+    # --- Stockfish (chess) ----------------------------------------------------
+    local sfdir=$RUNTIME/stockfish-16
+    if [ ! -x "$sfdir/stockfish" ]; then
+        download "$STOCKFISH_URL" "$CACHE/stockfish.tar" "$STOCKFISH_SHA256"
+        rm -rf "$sfdir.tmp"; mkdir -p "$sfdir.tmp"
+        tar -xf "$CACHE/stockfish.tar" -C "$sfdir.tmp" --wildcards --no-anchored 'stockfish-ubuntu-x86-64'
+        local bin; bin=$(find "$sfdir.tmp" -type f -name 'stockfish-ubuntu-x86-64' | head -n1)
+        [ -n "$bin" ] || die "stockfish binary not found in archive"
+        rm -rf "$sfdir"; mkdir -p "$sfdir"; mv "$bin" "$sfdir/stockfish"; chmod 755 "$sfdir/stockfish"
+        rm -rf "$sfdir.tmp" "$CACHE/stockfish.tar"
+    fi
+    ok "Stockfish ready"
+
+    # --- Addressables catalog ---------------------------------------------------
+    local cat=$GD/StreamingAssets/aa/catalog.json catout
+    catout=$GEN/catalog-$(sha256 "$cat" | cut -c1-16).json
+    [ -f "$catout" ] || python "$UU_APP/lib/fixcatalog.py" "$cat" "$catout" >/dev/null
+    ok "Addressables catalog converted"
+
+    # Remove generated files from older game versions.
+    find "$GEN" -maxdepth 1 -type f ! -name "$(basename "$fpout")" ! -name "$(basename "$catout")" -delete
+
+    cat > "$STATE/runtime.env" <<EOF
+UNITY_DIR='$udir'
+CORLIBS_DIR='$cdir'
+STEAM_DIR='$sdir'
+DISCORD_DIR='${dver:+$RUNTIME/discord-$dver}'
+STOCKFISH='$sfdir/stockfish'
+FACEPUNCH='$fpout'
+CATALOG='$catout'
+EOF
+    fingerprint > "$STATE/fingerprint"
+    ok "setup complete"
+}
+
+ensure_setup() {
+    if [ ! -f "$STATE/runtime.env" ] || [ ! -f "$STATE/fingerprint" ] ||
+       [ "$(fingerprint)" != "$(cat "$STATE/fingerprint")" ]; then
+        say "game files changed or first run; preparing Linux runtime"
+        setup
+    fi
+    # shellcheck disable=SC1091
+    . "$STATE/runtime.env"
+    [ -x "$UNITY_DIR/LinuxPlayer" ] && [ -f "$FACEPUNCH" ] && [ -f "$CATALOG" ] || { setup; . "$STATE/runtime.env"; }
+}
+
+# ----------------------------------------------------------------------------
+# layout: symlink farm over the Steam install
+
+# Top-level entries in the game root that belong to the Windows build.
+is_windows_only() {
+    case "$1" in
+        ULTRAKILL_Data|MonoBleedingEdge|*.exe|*.dll|*.pd_|*.pdb) return 0 ;;
+    esac
+    return 1
+}
+
+link_dir_contents() { # src dst [skip...]
+    local src=$1 dst=$2 e b s; shift 2
+    mkdir -p "$dst"
+    for e in "$src"/* "$src"/.[!.]*; do
+        [ -e "$e" ] || [ -L "$e" ] || continue
+        b=${e##*/}
+        for s in "$@"; do [ "$b" = "$s" ] && continue 2; done
+        ln -sfn "$e" "$dst/$b"
+    done
+}
+
+sync_layout() {
+    mkdir -p "$LAYOUT"
+    # Drop old symlinks everywhere; regular files the game may have written
+    # are never deleted here.
+    find "$LAYOUT" -type l -delete
+
+    # Persistent data lives in the Steam directory so Steam Cloud and Proton
+    # see the same saves. Create the folders up front so the game cannot
+    # create them inside the layout instead.
+    local d
+    for d in Saves Preferences Cybergrind Palettes; do
+        mkdir -p "$GAME/$d"
+    done
+
+    local e b
+    for e in "$GAME"/*; do
+        b=${e##*/}
+        is_windows_only "$b" && continue
+        if [ -e "$LAYOUT/$b" ] && [ ! -L "$LAYOUT/$b" ]; then
+            warn "keeping $LAYOUT/$b (written by the game, not a link)"; continue
+        fi
+        ln -sfn "$e" "$LAYOUT/$b"
+    done
+
+    install -m 755 "$UNITY_DIR/LinuxPlayer" "$LAYOUT/ULTRAKILL.x86_64"
+    ln -sfn "$UNITY_DIR/UnityPlayer.so" "$LAYOUT/UnityPlayer.so"
+    echo "$APPID" > "$LAYOUT/steam_appid.txt"
+
+    local L=$LAYOUT/ULTRAKILL_Data
+    rm -rf "$L/Plugins" "$L/Managed" "$L/Resources"
+    link_dir_contents "$GD" "$L" Plugins Managed Resources StreamingAssets MonoBleedingEdge
+    ln -sfn "$UNITY_DIR/Data/MonoBleedingEdge" "$L/MonoBleedingEdge"
+
+    # Resources: Linux default resources + the game's own builtin_extra
+    link_dir_contents "$GD/Resources" "$L/Resources" "unity default resources"
+    ln -sfn "$UNITY_DIR/Data/Resources/unity default resources" "$L/Resources/unity default resources"
+
+    # Managed: game assemblies + Unix class libraries + repacked Steamworks
+    link_dir_contents "$GD/Managed" "$L/Managed"
+    local f
+    for f in "$CORLIBS_DIR"/*.dll; do
+        b=${f##*/}
+        [ -e "$GD/Managed/$b" ] && ln -sfn "$f" "$L/Managed/$b"
+    done
+    ln -sfn "$FACEPUNCH" "$L/Managed/Facepunch.Steamworks.Win64.dll"
+
+    # Plugins: Linux builds of every native plugin. Mono probes lib<name>.so.
+    mkdir -p "$L/Plugins"
+    ln -sfn "$STEAM_DIR/libsteam_api.so" "$L/Plugins/libsteam_api64.so"
+    if [ -n "$DISCORD_DIR" ]; then
+        ln -sfn "$DISCORD_DIR/discord_game_sdk.so" "$L/Plugins/discord_game_sdk.so"
+    fi
+    ln -sfn "$UU_APP/native/prebuilt/libMaskedOcclusionCullingNative.so" "$L/Plugins/libMaskedOcclusionCullingNative.so"
+
+    # StreamingAssets
+    local SA=$L/StreamingAssets GSA=$GD/StreamingAssets
+    mkdir -p "$SA"
+    link_dir_contents "$GSA" "$SA" aa ChessEngine cgef
+    link_dir_contents "$GSA/aa" "$SA/aa" catalog.json
+    ln -sfn "$CATALOG" "$SA/aa/catalog.json"
+    if [ -d "$GSA/ChessEngine" ]; then
+        link_dir_contents "$GSA/ChessEngine" "$SA/ChessEngine"
+        find "$SA/ChessEngine" -maxdepth 1 -type l -iname '*.exe' -delete
+        ln -sfn "$STOCKFISH" "$SA/ChessEngine/stockfish-linux-x86-64.exe"
+    fi
+    if [ -d "$GSA/cgef" ]; then
+        link_dir_contents "$GSA/cgef" "$SA/cgef" cgef.exe
+        if [ -x "$GSA/cgef/flutter_cyber_grind_editor" ]; then
+            ln -sfn "$GSA/cgef/flutter_cyber_grind_editor" "$SA/cgef/cgef.exe"
+        fi
+    fi
+    return 0
+}
+
+# Anything the game created at the top level of the layout is moved into the
+# Steam directory so it is never lost.
+adopt_new_files() {
+    local e b
+    for e in "$LAYOUT"/*; do
+        [ -L "$e" ] && continue
+        b=${e##*/}
+        case "$b" in ULTRAKILL.x86_64|ULTRAKILL_Data|steam_appid.txt) continue ;; esac
+        if [ ! -e "$GAME/$b" ]; then
+            mv "$e" "$GAME/$b" && ln -s "$GAME/$b" "$e"
+        fi
+    done
+}
+
+# ----------------------------------------------------------------------------
+# running
+
+run_game() { # args...
+    ensure_setup
+    sync_layout
+    export SteamAppId=${SteamAppId:-$APPID} SteamGameId=${SteamGameId:-$APPID}
+    local extra=()
+    case "${ULTRAUNIX_GFX:-}" in
+        vulkan|vk) extra+=(-force-vulkan) ;;
+        gl|glcore|opengl) extra+=(-force-glcore) ;;
+        "") ;;
+        *) warn "ignoring unknown ULTRAUNIX_GFX=$ULTRAUNIX_GFX (use vulkan or glcore)" ;;
+    esac
+    cd "$LAYOUT"
+    say "starting ULTRAKILL natively"
+    # Run as a child (not exec) so new top-level files can be adopted after
+    # exit; forward stop signals so Steam's "Stop" or a killed launcher
+    # never leaves an orphaned game behind.
+    local rc=0 pid
+    "$LAYOUT/ULTRAKILL.x86_64" "${extra[@]}" "$@" &
+    pid=$!
+    trap 'kill -TERM "$pid" 2>/dev/null' TERM INT HUP
+    while kill -0 "$pid" 2>/dev/null; do
+        wait "$pid" && rc=0 || rc=$?
+    done
+    trap - TERM INT HUP
+    adopt_new_files
+    return $rc
+}
+
+# Steam compatibility tool / launch option entry point:
+#   ultraunix steam <anything...> /path/to/ULTRAKILL.exe [game args]
+steam_run() {
+    local exe= a
+    local -a rest=()
+    for a in "$@"; do
+        if [ -z "$exe" ]; then
+            case "${a,,}" in *ultrakill.exe) exe=$a ;; esac
+        else
+            rest+=("$a")
+        fi
+    done
+    resolve_game "${exe:+$(dirname "$exe")}"
+    run_game "${rest[@]}"
+}
+
+status() {
+    resolve_game "${1:-}"
+    echo "ultraunix $UU_VERSION"
+    echo "game:      $GAME"
+    echo "data:      $UU_HOME"
+    if [ -f "$STATE/runtime.env" ]; then
+        # shellcheck disable=SC1091
+        . "$STATE/runtime.env"
+        echo "player:    $UNITY_DIR"
+        echo "steam:     $STEAM_DIR"
+        echo "discord:   ${DISCORD_DIR:-disabled}"
+        if [ "$(fingerprint)" = "$(cat "$STATE/fingerprint")" ]; then echo "state:     ready"
+        else echo "state:     game changed; will re-run setup on next launch"; fi
+    else
+        echo "state:     not set up yet (run: ultraunix setup)"
+    fi
+}
+
+usage() {
+    cat <<EOF
+ultraunix $UU_VERSION - run ULTRAKILL natively on Linux
+
+usage: ultraunix [command] [game arguments]
+
+commands:
+  run       start the game (default)
+  setup     download and prepare the Linux runtime now
+  status    show what ultraunix found and prepared
+  steam     entry point used by Steam (compatibility tool / launch options)
+  help      show this help
+
+environment:
+  ULTRAUNIX_GFX=vulkan|glcore   force a graphics API (default: Unity's choice)
+  ULTRAUNIX_GAME_DIR=<dir>      use this ULTRAKILL install instead of searching
+  ULTRAUNIX_HOME=<dir>          where ultraunix keeps its data
+                                (default: ~/.local/share/ultraunix)
+EOF
+}
+
+main() {
+    local cmd=${1:-run}
+    case "$cmd" in
+        run)    shift || true; resolve_game; run_game "$@" ;;
+        setup)  shift; resolve_game "${1:-}"; setup ;;
+        status) shift; status "${1:-}" ;;
+        steam)  shift; steam_run "$@" ;;
+        help|-h|--help) usage ;;
+        version|--version) echo "ultraunix $UU_VERSION" ;;
+        -*)     resolve_game; run_game "$@" ;;
+        *)      usage >&2; exit 2 ;;
+    esac
+}
+
+main "$@"
